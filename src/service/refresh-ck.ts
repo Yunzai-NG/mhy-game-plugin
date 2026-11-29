@@ -20,7 +20,7 @@ import { parseCookie } from "../core/cookie.js"
 import { redactUrl } from "../core/trace.js"
 import type { DeviceStore } from "../core/device.js"
 import type { PassDevice, PassRequest } from "../core/pass-api.js"
-import { cookieTokenRequest, ltokenRequest } from "../core/pass-api.js"
+import { cookieTokenRequest, ltokenRequest, passportCookie } from "../core/pass-api.js"
 import type { CookiePool } from "../store/ck.js"
 
 /** 取不到 device_fp 时的占位值，通行证接口只校验这一项存在 */
@@ -170,7 +170,8 @@ export class RefreshCkService {
     const mid = parsed.get("mid")
     if (!stoken) return { message: "库里那段 stoken 认不出来，请重新「#扫码登录」" }
 
-    const parts = { stuid, stoken, ...(mid ? { mid } : {}) }
+    if (!mid) return { message: "凭据缺少 mid，请重新「#扫码登录」" }
+    const parts = { stuid, stoken, mid }
     const device = await this.#device(ltuid)
 
     const failure = (req: PassRequest, res?: Envelope<unknown>): { message: string } => {
@@ -180,8 +181,8 @@ export class RefreshCkService {
       return { message: res?.message || "米游社没有给出新的 Cookie，请稍后重试" }
     }
     const ltReq = ltokenRequest(device, parts)
-    const lt = await this.#call<{ ltoken?: string; token?: { token?: string } }>(ltReq)
-    const ltoken = lt?.retcode === 0 && (lt.data?.ltoken || lt.data?.token?.token)
+    const lt = await this.#call<{ token?: { token?: string } }>(ltReq)
+    const ltoken = lt?.retcode === 0 && (lt.data?.token?.token)
     if (!ltoken) return failure(ltReq, lt)
 
     const ckReq = cookieTokenRequest(device, parts)
@@ -189,7 +190,7 @@ export class RefreshCkService {
     const cookieToken = ck?.retcode === 0 && ck.data?.token?.token
     if (!cookieToken) return failure(ckReq, ck)
 
-    return { cookie: `ltoken=${ltoken};ltuid=${stuid};cookie_token=${cookieToken};account_id=${stuid};` }
+    return { cookie: passportCookie(stuid, mid, ltoken, cookieToken) }
   }
 
   /**
@@ -202,6 +203,7 @@ export class RefreshCkService {
     const items: RefreshOne[] = []
     /** 已经刷过的 stuid，同一个通行证不重复请求 */
     const seen = new Set<string>()
+    const seenTokens = new Set<string>()
     let first = true
 
     for (const rec of list) {
@@ -210,8 +212,11 @@ export class RefreshCkService {
         items.push({ ltuid: rec.ltuid, uids, state: "noStoken" })
         continue
       }
-      const stuid = parseCookie(rec.stoken).get("stuid") ?? rec.ltuid
-      if (seen.has(stuid)) continue
+      const fields = parseCookie(rec.stoken)
+      const stuid = fields.get("stuid") ?? rec.ltuid
+      const token = fields.get("stoken")
+      if (seen.has(stuid) || (token && seenTokens.has(token))) continue
+      if (token) seenTokens.add(token)
       seen.add(stuid)
 
       // 只在两次真实请求之间等，第一个不必等

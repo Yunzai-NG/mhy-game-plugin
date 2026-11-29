@@ -17,6 +17,7 @@ import {
   cookieTokenRequest,
   createQrRequest,
   ltokenRequest,
+  passportCookie,
   parseTicket,
   pickToken,
   queryQrRequest,
@@ -282,14 +283,15 @@ export class QrLoginService {
       }
     }
     const mid = info.mid
-    const parts = { stuid, stoken, ...(mid ? { mid } : {}) }
+    if (!mid) return { ok: false, kind: "fail", message: "扫码确认未返回 mid，请重新扫码登录" }
+    const parts = { stuid, stoken, mid }
 
     // ltoken 可能已经在 tokens 里，那就不必再请求一次
     let ltoken = pickToken(data?.tokens, "ltoken")
     if (!ltoken) {
       const req = ltokenRequest(device, parts)
-      const lt = await this.#call<{ ltoken?: string; token?: { token?: string } }>(req)
-      if (lt?.retcode === 0) ltoken = lt.data?.ltoken || lt.data?.token?.token
+      const lt = await this.#call<{ token?: { token?: string } }>(req)
+      if (lt?.retcode === 0) ltoken = lt.data?.token?.token
       if (!ltoken) {
         this.#logger.warn(`[米游社][扫码登录] ${redactUrl(req.url)} retcode=${lt?.retcode ?? "无回应"}`)
         return { ok: false, kind: "fail", message: lt?.message || "换取 ltoken 失败，请重试" }
@@ -309,8 +311,8 @@ export class QrLoginService {
       ok: true,
       credentials: {
         ltuid: stuid,
-        cookie: `ltoken=${ltoken};ltuid=${stuid};cookie_token=${cookieToken};account_id=${stuid};`,
-        stoken: `stoken=${stoken};stuid=${stuid};${mid ? `mid=${mid};` : ""}`
+        cookie: passportCookie(stuid, mid, ltoken, cookieToken),
+        stoken: `stoken=${stoken};stuid=${stuid};mid=${mid};`
       }
     }
   }

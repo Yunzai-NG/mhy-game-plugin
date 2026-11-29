@@ -3,10 +3,13 @@
  * 依赖方向：依赖 core/ds（签名），由扫码登录与刷新 CK 服务调用，无 IO
  * 生命周期：无状态纯函数
  * 注意事项：凭据与 ticket 的保密约束见 service/qr-login.ts；地址取 tk、状态取 status、token 按
- *          token_type 识别，否则确认扫码后仍取不到凭据。换 cookie_token 走 exchange，stoken 放进签名请求体，
+ *          token_type 识别，否则确认扫码后仍取不到凭据。两类凭据都走 exchange，stoken 放进签名请求体，
  *          请求头沿用同一台设备；请求体须与签名时逐字节相同，否则接口拒绝换凭据。
  */
+import { randomBytes } from "node:crypto"
 import { SALT_PASS, signDs } from "./ds.js"
+
+const lifecycleId = randomBytes(5).toString("hex")
 
 /** 通行证接口域名 */
 export const PASS_HOST = "https://passport-api.mihoyo.com"
@@ -178,8 +181,8 @@ export function tokenLabel(one: PassToken | undefined): string {
  * @param stoken stoken 形态的 Cookie 片段
  * @returns 请求
  */
-export function ltokenRequest(device: PassDevice, stoken: { stuid: string; stoken: string; mid?: string }): PassRequest {
-  return tokenRequest("getLTokenBySToken", device, stoken)
+export function ltokenRequest(device: PassDevice, stoken: { stuid: string; stoken: string; mid: string }): PassRequest {
+  return exchangeRequest(device, stoken, 2)
 }
 
 /**
@@ -188,27 +191,44 @@ export function ltokenRequest(device: PassDevice, stoken: { stuid: string; stoke
  * @param stoken stoken 形态的凭据
  * @returns 请求
  */
-export function cookieTokenRequest(device: PassDevice, stoken: { stuid: string; stoken: string; mid?: string }): PassRequest {
-  const body = JSON.stringify({
-    src_token: { token: stoken.stoken, token_type: 1 },
-    mid: stoken.mid,
-    dst_token_type: 4
-  })
+export function cookieTokenRequest(device: PassDevice, stoken: { stuid: string; stoken: string; mid: string }): PassRequest {
+  return exchangeRequest(device, stoken, 4)
+}
+
+function exchangeRequest(device: PassDevice, source: { stoken: string; mid: string }, target: 2 | 4): PassRequest {
+  const body = JSON.stringify({ dst_token_type: target, src_token: { token: source.stoken, token_type: 1 }, mid: source.mid })
   return {
     url: `${PASS_HOST}/account/ma-cn-session/app/exchange`,
     method: "POST",
-    headers: passHeaders(device, body),
-    body
+    body,
+    headers: {
+      "Content-Type": "application/json",
+      "DS": signDs({ salt: SALT_PASS, query: "", body }),
+      "User-Agent": "okhttp/4.9.3",
+      "x-rpc-app_version": "2.11.1",
+      "x-rpc-client_type": "2",
+      "x-rpc-app_id": APP_ID,
+      "x-rpc-device_id": device.id,
+      "x-rpc-device_name": device.name,
+      "x-rpc-device_model": device.model,
+      "x-rpc-game_biz": "bbs_cn",
+      "x-rpc-sdk_version": "2.44.0",
+      "x-rpc-account_version": "2.44.0",
+      "x-rpc-lifecycle_id": lifecycleId
+    }
   }
 }
 
-function tokenRequest(endpoint: string, device: PassDevice, stoken: { stuid: string; stoken: string; mid?: string }): PassRequest {
-  const cookie = `stuid=${stoken.stuid};stoken=${stoken.stoken};${stoken.mid ? `mid=${stoken.mid};` : ""}`
-  return {
-    url: `${PASS_HOST}/account/auth/api/${endpoint}`,
-    method: "GET",
-    headers: { ...passHeaders(device, ""), Accept: "application/json", Cookie: cookie }
-  }
+/**
+ * 拼查询用的 v2 Cookie，账号字段一律使用通行证 id 而非游戏 uid。
+ * @param aid 通行证 id
+ * @param mid 通行证 mid
+ * @param lt 换取的 ltoken
+ * @param ck 换取的 cookie_token
+ * @returns 查询 Cookie
+ */
+export function passportCookie(aid: string, mid: string, lt: string, ck: string): string {
+  return `ltoken_v2=${lt};ltmid_v2=${mid};ltuid_v2=${aid};cookie_token_v2=${ck};account_mid_v2=${mid};account_id_v2=${aid};ltuid=${aid};account_id=${aid};`
 }
 
 /**

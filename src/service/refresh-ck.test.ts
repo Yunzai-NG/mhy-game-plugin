@@ -40,11 +40,11 @@ function makeHttp(answers: Answers): HttpClient {
   return {
     request: async (url: string, opts: { headers: Record<string, string>; body?: string }): Promise<{ status: number; data: unknown }> => {
       requests.push({ url, headers: opts.headers, ...(opts.body === undefined ? {} : { body: opts.body }) })
-      const name = url.includes("getLTokenBySToken") ? "ltoken" : "cookieToken"
+      const name = JSON.parse(opts.body ?? "{}").dst_token_type === 2 ? "ltoken" : "cookieToken"
       sent.push(name)
       const body =
         name === "ltoken"
-          ? (answers.ltoken ?? { retcode: 0, data: { ltoken: "LT-new" } })
+          ? (answers.ltoken ?? { retcode: 0, data: { token: { token: "LT-new" } } })
           : (answers.cookieToken ?? { retcode: 0, data: { token: { token: "CT-new" } } })
       return { status: 200, data: body }
     }
@@ -96,8 +96,8 @@ describe("刷新自己名下的凭据", () => {
     expect(res.ok).toBe(1)
     expect(res.items[0]?.state).toBe("ok")
     const got = await cookies.get("1001")
-    expect(got?.cookie).toContain("cookie_token=CT-new")
-    expect(got?.cookie).toContain("ltoken=LT-new")
+    expect(got?.cookie).toContain("cookie_token_v2=CT-new")
+    expect(got?.cookie).toContain("ltoken_v2=LT-new")
     expect(got?.cookie).not.toContain("CT-old")
   })
 
@@ -107,12 +107,12 @@ describe("刷新自己名下的凭据", () => {
     await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;mid=m1_xyz;")
 
     const res = await service.refresh("onebot11:1")
-    const lt = requests.find(one => one.url.includes("getLTokenBySToken"))
-    const ck = requests.find(one => one.url.includes("ma-cn-session/app/exchange"))
+    const lt = requests.find(one => JSON.parse(one.body ?? "{}").dst_token_type === 2)
+    const ck = requests.find(one => JSON.parse(one.body ?? "{}").dst_token_type === 4)
 
     expect(res.ok).toBe(1)
-    expect(lt?.url).toBe("https://passport-api.mihoyo.com/account/auth/api/getLTokenBySToken")
-    expect(lt?.headers.Cookie).toBe("stuid=1001;stoken=v2_abc;mid=m1_xyz;")
+    expect(lt?.url).toBe("https://passport-api.mihoyo.com/account/ma-cn-session/app/exchange")
+    expect(lt?.headers.Cookie).toBeUndefined()
     expect(ck?.url).toBe("https://passport-api.mihoyo.com/account/ma-cn-session/app/exchange")
     expect(JSON.parse(ck?.body ?? "null")).toEqual({
       src_token: { token: "v2_abc", token_type: 1 },
@@ -142,7 +142,7 @@ describe("刷新自己名下的凭据", () => {
   it("归属不因刷新而改变 —— save 会重建记录，owner 须带回去", async () => {
     const { service, cookies } = make()
     await cookies.save(oldCookie("1001"), { owner: "onebot11:1" })
-    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;")
+    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;mid=m1_xyz;")
 
     await service.refresh("onebot11:1")
 
@@ -154,7 +154,7 @@ describe("刷新自己名下的凭据", () => {
     await cookies.save(oldCookie("2002"), { owner: "onebot11:9" })
     await cookies.setStoken("2002", "stuid=2002;stoken=v2_other;")
     await cookies.save(oldCookie("1001"), { owner: "onebot11:1" })
-    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;")
+    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;mid=m1_xyz;")
 
     const res = await service.refresh("onebot11:1")
 
@@ -177,10 +177,32 @@ describe("刷新自己名下的凭据", () => {
 })
 
 describe("失败与去重", () => {
-  it("stoken 也失效时指路去重新扫码，而不是报一个 retcode", async () => {
+  it("同一发起者重复保存的 stoken 只交换一次", async() => {
+    const { service, cookies } = make()
+    for (const id of [ "1001", "1002" ]) {
+      await cookies.save(oldCookie(id), { owner: "onebot11:1" })
+      await cookies.setStoken(id, `stuid=${id};stoken=v2_same;mid=m1_xyz;`)
+    }
+    const res = await service.refresh("onebot11:1")
+    expect(res.ok).toBe(1)
+    expect(sent).toEqual([ "ltoken", "cookieToken" ])
+  })
+
+  it("旧凭据缺 mid 不出网，也不改已绑定的 CK", async() => {
+    const { service, cookies } = make()
+    await cookies.save(oldCookie("1001"), { owner: "onebot11:1" })
+    await cookies.setStoken("1001", "stuid=1001;stoken=v2_old;")
+    const before = await cookies.get("1001")
+    const res = await service.refresh("onebot11:1")
+    expect(res.items[0]?.message).toContain("mid")
+    expect(sent).toEqual([])
+    expect(await cookies.get("1001")).toEqual(before)
+  })
+
+  it("stoken 也失效时指路去重新扫码，而不是报一个 retcode", async() => {
     const { service, cookies } = make({ cookieToken: { retcode: -100, message: "登录失效" } })
     await cookies.save(oldCookie("1001"), { owner: "onebot11:1" })
-    await cookies.setStoken("1001", "stuid=1001;stoken=v2_expired;")
+    await cookies.setStoken("1001", "stuid=1001;stoken=v2_expired;mid=m1_xyz;")
 
     const res = await service.refresh("onebot11:1")
 
@@ -191,7 +213,7 @@ describe("失败与去重", () => {
   it("换不到 token 时**不动旧 Cookie** —— 半份凭据比过期的凭据更糟", async () => {
     const { service, cookies } = make({ cookieToken: { retcode: 0, data: {} } })
     await cookies.save(oldCookie("1001"), { owner: "onebot11:1" })
-    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;")
+    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;mid=m1_xyz;")
 
     await service.refresh("onebot11:1")
 
@@ -201,7 +223,7 @@ describe("失败与去重", () => {
   it("换 ltoken 被拒时不请求 cookie_token，也不覆盖旧凭据", async () => {
     const { service, cookies } = make({ ltoken: { retcode: -464, message: "拒绝换取", data: { ltoken: "ignored" } } })
     await cookies.save(oldCookie("1001"), { owner: "onebot11:1" })
-    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;")
+    await cookies.setStoken("1001", "stuid=1001;stoken=v2_abc;mid=m1_xyz;")
     const before = await cookies.get("1001")
 
     const res = await service.refresh("onebot11:1")

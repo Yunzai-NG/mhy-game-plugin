@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest"
 import { SALT_PASS, signDs } from "./ds.js"
-import { cookieTokenRequest } from "./pass-api.js"
+import { cookieTokenRequest, ltokenRequest } from "./pass-api.js"
 
 /** 换凭据使用的设备 */
 const DEVICE = { id: "TESTDEVICE", name: "HUAWEI P40", model: "ANA-AN00", fp: "TESTFP" }
@@ -33,24 +33,24 @@ describe("cookieTokenRequest", () => {
     const req = cookieTokenRequest(DEVICE, STOKEN)
 
     expect(req.headers).toMatchObject({
-      "x-rpc-app_version": "2.112.0",
+      "x-rpc-app_version": "2.11.1",
       "x-rpc-app_id": "bll8iq97cem8",
       "x-rpc-device_id": DEVICE.id,
       "x-rpc-device_name": DEVICE.name,
       "x-rpc-device_model": DEVICE.model,
-      "x-rpc-device_fp": DEVICE.fp,
-      "x-rpc-aigis": ""
+      "x-rpc-sdk_version": "2.44.0",
+      "x-rpc-account_version": "2.44.0"
     })
     const [time, random] = req.headers.DS!.split(",")
     expect(req.headers.DS).toBe(signDs({ salt: SALT_PASS, time: Number(time), random: Number(random), query: "", body: req.body! }))
   })
 
-  it("没有 mid 时请求体里不出现 undefined", () => {
-    const req = cookieTokenRequest(DEVICE, { stuid: "100000088", stoken: "OLD_SECRET" })
-
-    expect(JSON.parse(req.body ?? "null")).toEqual({
-      src_token: { token: "OLD_SECRET", token_type: 1 },
-      dst_token_type: 4
-    })
+  it("两类 exchange 共用生命周期，不发送 Cookie 头", () => {
+    const lt = ltokenRequest(DEVICE, STOKEN)
+    const ck = cookieTokenRequest(DEVICE, STOKEN)
+    expect(JSON.parse(lt.body!).dst_token_type).toBe(2)
+    expect(lt.headers.Cookie).toBeUndefined()
+    expect(lt.headers["x-rpc-lifecycle_id"]).toMatch(/^[a-f0-9]{10}$/)
+    expect(ck.headers["x-rpc-lifecycle_id"]).toBe(lt.headers["x-rpc-lifecycle_id"])
   })
 })

@@ -100,8 +100,8 @@ function make(answers: Answers = {}): { service: QrLoginService; calls: Call[] }
         queryAt += 1
         return { ok: true, status: 200, data: pick } as T
       }
-      if (url.includes("getLTokenBySToken")) {
-        return { ok: true, status: 200, data: answers.ltoken ?? { retcode: 0, data: { ltoken: "LT" } } } as T
+      if (JSON.parse(opts.body ?? "{}").dst_token_type === 2) {
+        return { ok: true, status: 200, data: answers.ltoken ?? { retcode: 0, data: { token: { token: "LT" } } } } as T
       }
       return {
         ok: true,
@@ -222,8 +222,10 @@ describe("QrLoginService.wait", () => {
     expect(got.ok).toBe(true)
     if (!got.ok) return
     expect(got.credentials.ltuid).toBe("100000088")
-    expect(got.credentials.cookie).toContain("cookie_token=CT")
-    expect(got.credentials.cookie).toContain("ltoken=LT")
+    expect(got.credentials.cookie).toContain("account_mid_v2=m1_zzz;account_id_v2=100000088;")
+    expect(got.credentials.cookie).toContain("ltmid_v2=m1_zzz;ltuid_v2=100000088;")
+    expect(got.credentials.cookie).toContain("cookie_token_v2=CT")
+    expect(got.credentials.cookie).toContain("ltoken_v2=LT")
     expect(got.credentials.cookie).toContain("ltuid=100000088")
     // stoken 那一份要带 mid，缺了它小组件与社区签到都会回「请先登录」
     expect(got.credentials.stoken).toContain("stoken=v2_SECRET")
@@ -233,7 +235,7 @@ describe("QrLoginService.wait", () => {
   it("换 Cookie 使用通行证 exchange 与扫码设备，stoken 放在签名请求体", async () => {
     const { service, calls } = make()
     const got = await service.wait("qq:1", "t")
-    const req = calls.find(one => one.url.includes("ma-cn-session/app/exchange"))
+    const req = calls.find(one => JSON.parse(one.body ?? "{}").dst_token_type === 4)
 
     expect(got.ok).toBe(true)
     expect(req?.url).toBe("https://passport-api.mihoyo.com/account/ma-cn-session/app/exchange")
@@ -262,8 +264,8 @@ describe("QrLoginService.wait", () => {
 
     expect(got).toMatchObject({ ok: true })
     if (!got.ok) return
-    expect(got.credentials.cookie).toContain("ltoken=LT_INLINE")
-    expect(calls.filter(one => one.url.includes("getLTokenBySToken"))).toHaveLength(0)
+    expect(got.credentials.cookie).toContain("ltoken_v2=LT_INLINE")
+    expect(calls.filter(one => JSON.parse(one.body ?? "{}").dst_token_type === 2)).toHaveLength(0)
   })
 
   it("带名字的那种形态也认 —— 换 ltoken 那条旧接口给的是名字", async () => {
@@ -395,8 +397,8 @@ describe("QrLoginService.wait", () => {
     const { service, calls } = make({ ltoken: { retcode: -100, message: "登录失效", data: { ltoken: "ignored" } } })
 
     expect(await service.wait("qq:1", "t")).toMatchObject({ ok: false, kind: "fail", message: "登录失效" })
-    expect(calls.map(one => new URL(one.url).pathname.split("/").pop())).toEqual(["queryQRLoginStatus", "getLTokenBySToken"])
-    expect(logged.join(" ")).toContain("passport-api.mihoyo.com/account/auth/api/getLTokenBySToken retcode=-100")
+    expect(calls.map(one => new URL(one.url).pathname.split("/").pop())).toEqual([ "queryQRLoginStatus", "exchange" ])
+    expect(logged.join(" ")).toContain("passport-api.mihoyo.com/account/ma-cn-session/app/exchange retcode=-100")
   })
 
   it("三步的顺序固定：轮询 → 换 ltoken → 换 cookie_token", async () => {
@@ -404,7 +406,7 @@ describe("QrLoginService.wait", () => {
     await service.wait("qq:1", "t")
 
     const seq = calls.map(one =>
-      one.url.includes("queryQRLoginStatus") ? "query" : one.url.includes("getLTokenBySToken") ? "ltoken" : "cookie"
+      one.url.includes("queryQRLoginStatus") ? "query" : JSON.parse(one.body ?? "{}").dst_token_type === 2 ? "ltoken" : "cookie"
     )
     expect(seq).toEqual(["query", "ltoken", "cookie"])
   })
