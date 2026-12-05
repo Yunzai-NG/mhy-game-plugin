@@ -6,7 +6,7 @@
  *          **「歪」的判定是三态的**（见 meta/pool 的 `isUp`）：卡池表未覆盖该时段时既不算 UP 也不算歪，写成二态会让新版本刚开那几天每一发都算「歪」。统计**从最早一条往后走**（垫抽是「上个五星之后又抽了多少」，方向反了就不是垫抽），故先按 id 升序排。
  */
 import { INDENT } from "../core/text.js"
-import type { GachaRecord } from "../store/gacha.js"
+import type { GachaRecord, PoolRecords } from "../store/gacha.js"
 import { compareGachaId } from "../store/gacha.js"
 import type { MetaLoader } from "../meta/loader.js"
 import type { PoolGame, PoolTable } from "../meta/pool.js"
@@ -174,6 +174,8 @@ export interface FiveLog {
   isUp: boolean
   /** 名字旁的标签：`UP` / `歪`；卡池表没覆盖到、或常驻池时为空串（三态，理由见文件头） */
   tag: "UP" | "歪" | ""
+  /** 按保底上限折算的抽数色阶 */
+  grade: string
   /** 这一发的欧非：`ou` 早出（四成保底内）、`fei` 临近保底（八成以上）、其余空串 */
   luck: "ou" | "fei" | ""
   /** 末尾补的那条「当前垫抽、还没出金」 */
@@ -182,6 +184,11 @@ export interface FiveLog {
   count: number
   /** 日期，形如 `08-12` */
   date: string
+}
+
+/** 出金抽数按本池保底分档，总览的头像底色与单池的进度条共用。 */
+function pullGrade(count: number, limit: number): string {
+  return count <= limit * 0.4 ? "g1" : count < limit * 0.6 ? "g2" : count < limit * 0.8 ? "g3" : "g4"
 }
 
 /**
@@ -247,6 +254,7 @@ export function gachaDetailData(
         id: item.id,
         isUp: verdict === "up",
         tag: verdict === "up" ? "UP" : verdict === "wai" ? "歪" : "",
+        grade: pullGrade(count, maxPity),
         luck: luckOf(count, maxPity),
         count,
         date: monthDay(item.at)
@@ -271,7 +279,7 @@ export function gachaDetailData(
       fiveLog[year] = []
       years.push(year)
     }
-    fiveLog[year].unshift({ id: PENDING_ID, isUp: true, tag: "", luck: "", pending: true, count: sinceFive, date: monthDay(now) })
+    fiveLog[year].unshift({ id: PENDING_ID, isUp: true, tag: "", grade: "", luck: "", pending: true, count: sinceFive, date: monthDay(now) })
     map[PENDING_ID] = { type: "char", count: 0, star: 5, name: "已抽", abbr: "已抽", img: NO_AVATAR }
   }
 
@@ -502,4 +510,36 @@ export function gachaStatText(data: TemplateData): string {
     lines.push(`${INDENT}${String(it["version"] ?? "")} ${String(stats?.["totalNum"] ?? 0)} 抽，金 ${String(stats?.["star5Num"] ?? 0)}`)
   }
   return lines.join("\n")
+}
+
+/**
+ * 汇总本地存档，各池独立计数；第一发的抽数从本地最早记录算起。
+ * @param pools 存储层返回的卡池与倒序记录
+ * @param ctx 游戏、当前 uid 与可选的元数据
+ * @returns 各池摘要与按新到旧排列的出金格
+ */
+export function gachaOverviewData(pools: readonly PoolRecords[], ctx: Omit<GachaStatContext, "pool"> & { pool?: PoolTable }) {
+  const activity = ctx.game === "gs" ? [ "301", "302" ] : ctx.game === "sr" ? [ "11", "12" ] : [ "2", "3" ]
+  const sections = pools.filter(p => p.records.length).map(({ spec, records }) => {
+    const hits: { name: string; img: string; pulls: number; grade: string; tag: string }[] = []
+    let pending = 0
+    for (const rec of records.toReversed()) {
+      pending++
+      if (normalizeStar(rec.rank, ctx.game) !== 5) continue
+      const item = ctx.meta?.byName(ctx.game, rec.name)
+      const verdict = activity.includes(spec.key) ? ctx.pool?.isUp(ctx.game, parseTime(rec.time), rec.name, kindOf(rec.itemType) === "char") : undefined
+      hits.push({ name: item?.abbr || rec.name, img: item?.face || item?.icon || item?.splash || item?.gacha || "", pulls: pending, grade: pullGrade(pending, spec.limit), tag: verdict === "up" ? "UP" : verdict === "wai" ? "歪" : "" })
+      pending = 0
+    }
+    return {
+      name: spec.name,
+      total: records.length,
+      pending,
+      hits: hits.reverse(),
+      average: hits.length ? ((records.length - pending) / hits.length).toFixed(1) : "—",
+      from: records.at(-1)?.time.slice(0, 10),
+      to: records[0]?.time.slice(0, 10)
+    }
+  })
+  return { game: ctx.game, uid: ctx.uid, sections, total: sections.reduce((n, p) => n + p.total, 0), gold: sections.reduce((n, p) => n + p.hits.length, 0) }
 }

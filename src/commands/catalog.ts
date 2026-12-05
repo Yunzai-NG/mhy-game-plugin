@@ -140,8 +140,9 @@ export const CATALOG: readonly CatalogSection[] = [
     name: "抽卡",
     note: "链接与文件只在私聊发",
     items: [
-      { word: "更新抽卡记录", desc: "扫码登录过就能直接更新，不必贴链接", games: ALL },
+      { word: "更新抽卡记录", desc: "扫码登录过就能直接更新，不必贴链接", games: [ "gs", "zzz" ] },
       { word: "抽卡链接", desc: "私聊贴一条抽卡链接，导入历史记录", games: ALL, private: true },
+      { word: "全部记录", desc: "一张图看各池出金与当前垫抽", games: ALL },
       { word: "抽卡记录", desc: { gs: "出金时间轴，可「{p}武器记录」只看武器池", sr: "出金时间轴，可「{p}光锥记录」只看光锥池", zzz: "出金时间轴，可「{p}音擎记录」只看音擎池" }, games: ALL },
       { word: "抽卡统计", desc: "按版本切分：每期抽了多少、出了哪些 UP", games: ALL },
       { word: "复刻统计", desc: { gs: "谁最久没复刻，也可「{p}复刻统计胡桃」", sr: "谁最久没复刻，也可「{p}复刻统计青雀」", zzz: "谁最久没复刻，也可「{p}复刻统计雅」" }, games: ALL },

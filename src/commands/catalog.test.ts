@@ -57,6 +57,16 @@ const GUIDE_VIEWS: Readonly<Record<string, (game: GameKey) => GuideView>> = {
 const REJECT = /只有(?:原神|星铁|星穹铁道|绝区零)(?:与绝区零)?有|当前仅支持|暂不支持|这个游戏还没有/
 
 describe("帮助目录与命令表对账", () => {
+  it("星铁帮助只引导手贴跃迁链接或导入，不列自动更新", () => {
+    for (const game of GAME_KEYS) {
+      expect(helpText(buildHelp(game, { isMaster: false, isAdmin: false })).includes("更新抽卡记录")).toBe(game !== "sr")
+      const text = guideText(buildGachaGuide(game))
+      expect(text.includes("更新抽卡记录")).toBe(game !== "sr")
+      expect(text).toContain(`${SHORT_PREFIX[game]}抽卡链接`)
+      expect(text).toContain(`${SHORT_PREFIX[game]}抽卡导入`)
+    }
+  })
+
   it("**每条都落到真正实现它的那条命令上**", () => {
     const bad: string[] = []
     for (const one of ITEMS) {

@@ -102,8 +102,8 @@ export function buildGachaGuide(game: GameKey = "gs"): GuideView {
       name: "先把记录取下来",
       intro: "本地一条记录都没有时什么都看不了",
       steps: [
-        { title: "扫码登录过就直接更新", desc: "凭 stoken 自助换取链接，群里也能用", cmd: `${p}更新抽卡记录` },
-        { title: "否则私聊贴链接", desc: `游戏里打开「${record}」，复制链接整条发来`, cmd: `${p}抽卡链接` },
+        ...(game === "sr" ? [] : [ { title: "扫码登录过就直接更新", desc: "凭 stoken 自助换取链接，群里也能用", cmd: `${p}更新抽卡记录` } ]),
+        { title: "私聊贴抽卡链接", desc: `游戏里打开「${record}」，复制链接整条发来`, cmd: `${p}抽卡链接` },
         { title: "不想再更新了", desc: "只删链接凭据，记录保留", cmd: `${p}删除抽卡链接` }
       ]
     },
@@ -111,6 +111,7 @@ export function buildGachaGuide(game: GameKey = "gs"): GuideView {
       name: "看图",
       intro: "读本地那份，不发请求",
       steps: [
+        { title: "全部卡池总览", desc: "分池看每次出金用了几抽，以及各池当前垫抽", cmd: `${p}全部记录` },
         { title: "出金时间轴", desc: `每一发用了多少抽、歪没歪；「${p}${pool}记录」只看${pool}池`, cmd: `${p}抽卡记录` },
         { title: "同一张图的另一个开关", desc: "主人关了「抽卡分析与统计」时这条也关", cmd: `${p}抽卡分析` },
         { title: "按版本统计", desc: "每期抽了多少、出了哪些 UP", cmd: `${p}抽卡统计` },

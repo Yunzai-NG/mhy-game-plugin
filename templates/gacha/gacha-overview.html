@@ -1,0 +1,28 @@
+{{extend skinLayout}}
+{{block 'css'}}<link rel="stylesheet" href="{{_res_path}}gacha/overview.css">{{/block}}
+{{block 'main'}}
+<% include(_tpl_path + '/skin/head.html', [{kick: 'GACHA RECORDS', title: '全部抽卡记录', sub: '共 ' + total + ' 抽 · 出金 ' + gold + ' 次 · ' + sections.length + ' 个卡池', who: {uid: uid}}, {_res_path, _meta_path, _face_path, who}]) %>
+<div class="go-grid">
+  {{each sections pool}}
+  <section class="go-pool">
+    <header><h3>{{pool.name}}</h3><b>{{pool.total}} 抽</b></header>
+    <div class="go-dates">{{pool.from}} — {{pool.to}}</div>
+    <div class="go-stats">
+      <div><b>{{pool.hits.length}}</b><span>{{game === 'zzz' ? 'S 级个数' : '五星个数'}}</span></div>
+      <div><b>{{pool.average}}</b><span>平均出金抽数</span></div>
+      <div><b>{{pool.pending}}</b><span>当前垫抽</span></div>
+    </div>
+    {{if pool.hits.length}}
+    <div class="go-hits">{{each pool.hits hit}}
+      <div class="go-hit {{hit.grade}}">
+        <img src="{{hit.img ? _meta_path + hit.img : _res_path + 'gacha/imgs/no-avatar.webp'}}" onerror="whenError(this)" alt="">
+        {{if hit.tag}}<small>{{hit.tag}}</small>{{/if}}
+        <strong>{{hit.pulls}}抽</strong><span>{{hit.name}}</span>
+      </div>
+    {{/each}}</div>
+    {{else}}<p>本池记录内尚未出金</p>{{/if}}
+  </section>
+  {{/each}}
+</div>
+<% include(_tpl_path + '/skin/foot.html', [{tips: ['出金按从新到旧排列', '第一发从本地记录起算'], note: _hash + (game === 'sr' ? '抽卡导入 导入跃迁记录' : '更新抽卡记录 同步最新记录')}]) %>
+{{/block}}

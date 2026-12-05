@@ -4602,16 +4602,20 @@ body.pic-team > .pic {
   font-size: 7.5px;
   font-weight: 400;
 }
-.gr-bar.g1 > i {
+.gr-bar.g1 > i,
+.go-hit.g1 img {
   background: linear-gradient(90deg, #3fa86f, #6fd39a);
 }
-.gr-bar.g2 > i {
+.gr-bar.g2 > i,
+.go-hit.g2 img {
   background: linear-gradient(90deg, #4c8fd6, #7fb5ee);
 }
-.gr-bar.g3 > i {
+.gr-bar.g3 > i,
+.go-hit.g3 img {
   background: linear-gradient(90deg, #d6912f, #f0b860);
 }
-.gr-bar.g4 > i {
+.gr-bar.g4 > i,
+.go-hit.g4 img {
   background: linear-gradient(90deg, #c94a4a, #ee7a6a);
 }
 .gr.pending .gr-bar > i {

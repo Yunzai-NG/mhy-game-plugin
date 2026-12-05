@@ -7,17 +7,20 @@
  *
  *          `#抽卡记录` 在 authkey 过期后仍出结果 —— 读的是本地库（只增不减的全量）。
  */
+import { SHORT_PREFIX, type GameKey } from "../core/region.js"
 import type { Session } from "../core/session.js"
 import { stokenCookie } from "../core/cookie.js"
 import type { AuthRecord } from "../store/gacha.js"
 import type { MhyDeps } from "./deps.js"
 
-/** 获取链接的操作指引，回复使用者时原样发出 */
-const LINK_GUIDE = [
-  "请在游戏中打开「祈愿 - 历史记录」页面，使用右上角的分享或复制链接功能，将完整链接发送给本机器人",
-  "链接有效期为一日，其间可读取该账号的全部抽卡历史，故仅可在私聊中发送",
-  "另：已「#扫码登录」的账号可直接发送「#更新抽卡记录」，凭 stoken 自动获取，无须手贴链接"
-].join("\n")
+/** 获取本游戏抽卡链接的操作指引。 */
+function linkGuide(game: GameKey): string {
+  const p = SHORT_PREFIX[game]
+  const page = game === "sr" ? "跃迁记录" : game === "zzz" ? "调频记录" : "祈愿 - 历史记录"
+  const next = game === "sr" ? "也可私聊发送「*抽卡导入」导入 UIGF / SRGF 文件" : `已扫码登录的账号可发送「${p}更新抽卡记录」，无须手贴链接`
+  return `请在游戏中打开「${page}」，将完整记录链接私聊发送给本机器人。链接有效期为一日，请勿发到群聊。
+${next}`
+}
 
 /**
  * `#抽卡链接`；接收后立即同步一次
@@ -27,19 +30,19 @@ const LINK_GUIDE = [
 export async function gachaLink(s: Session, deps: MhyDeps): Promise<void> {
   if (!s.isPrivate) {
     const leaked = s.rest ? "请立刻撤回该条消息，链接中的 authkey 已构成泄露。" : ""
-    await s.text(`${leaked}抽卡链接只能私聊发送，请私聊发送「#抽卡链接」`)
+    await s.text(`${leaked}抽卡链接只能私聊发送，请私聊发送「${SHORT_PREFIX[s.game]}抽卡链接」`)
     return
   }
 
-  const link = s.rest || (await s.ask(`${LINK_GUIDE}\n60 秒内有效`))
+  const link = s.rest || (await s.ask(`${linkGuide(s.game)}\n60 秒内有效`))
   if (!link) {
-    await s.text("未收到链接，本次操作已取消。如需重新绑定，请再次发送「#抽卡链接」")
+    await s.text(`未收到链接，本次操作已取消。如需重新绑定，请再次发送「${SHORT_PREFIX[s.game]}抽卡链接」`)
     return
   }
 
   const saved = await deps.gacha.saveAuth(s.user, s.game, link)
   if (!saved.ok) {
-    await s.text(`${saved.message ?? "该链接不可用"}\n\n${LINK_GUIDE}`)
+    await s.text(`${saved.message ?? "该链接不可用"}\n\n${linkGuide(s.game)}`)
     return
   }
 
@@ -60,7 +63,7 @@ export async function gachaLink(s: Session, deps: MhyDeps): Promise<void> {
   }
 
   await s.text(
-    `链接已接收，${synced.uid} 的抽卡记录同步完成，新增 ${synced.added ?? 0} 条，本地共 ${synced.total ?? 0} 条。发送「#抽卡记录」查看统计`
+    `链接已接收，${synced.uid} 的抽卡记录同步完成，新增 ${synced.added ?? 0} 条，本地共 ${synced.total ?? 0} 条。发送「${SHORT_PREFIX[s.game]}抽卡记录」查看统计`
   )
 }
 
@@ -77,7 +80,7 @@ export async function gachaLink(s: Session, deps: MhyDeps): Promise<void> {
  * @returns 换取并落好库的 authkey 记录；没 stoken 时 record 与 message 均缺，换取失败时带 message
  */
 async function autoAuthKey(s: Session, deps: MhyDeps, uid: string): Promise<{ record?: AuthRecord; message?: string }> {
-  if (!deps.authKey) return {}
+  if (s.game === "sr" || !deps.authKey) return {}
 
   let ltuid = ""
   let stoken = ""
@@ -116,7 +119,7 @@ export async function gachaUpdate(s: Session, deps: MhyDeps): Promise<void> {
   const hash = s.game === "sr" ? "*" : s.game === "zzz" ? "%" : "#"
   const uid = await deps.users.uid(s.user, s.game)
   if (!uid) {
-    await s.text(`还没有绑定 uid，也没有可用的抽卡链接。\n${LINK_GUIDE}`)
+    await s.text(`还没有绑定 uid，也没有可用的抽卡链接。\n${linkGuide(s.game)}`)
     return
   }
 
@@ -124,7 +127,7 @@ export async function gachaUpdate(s: Session, deps: MhyDeps): Promise<void> {
   if (!(await deps.gacha.auth(s.user, s.game, uid))) {
     const made = await autoAuthKey(s, deps, uid)
     if (!made.record) {
-      await s.text(made.message ?? `${uid} 还没有可用的抽卡链接。\n${LINK_GUIDE}`)
+      await s.text(made.message ?? `${uid} 还没有可用的抽卡链接。\n${linkGuide(s.game)}`)
       return
     }
   }

@@ -2,22 +2,15 @@
  * 模块职责：前瞻直播兑换码 —— 取官方直播间当期发的那几个兑换码
  * 依赖方向：依赖 @yunzai-ng/types 的 HttpClient 与 Logger；不碰凭据、不碰设备
  * 生命周期：长驻，自带一份短缓存
- * 注意事项：这一族接口一个凭据都不要，三条全是公开静态地址，不占任何 CK 的用量。
- *
- *          `act_id` 每个版本都变，且只能从社区首页反查：官方没有"当期前瞻活动 id"这条接口，
- *          故拉一次社区首页导航栏、按「前瞻直播」这类字样找到那一项、从跳转地址里抠 `act_id=`。
- *          写死一个 id 的后果不是报错而是永远返回上一个版本的码（早已失效）。
- *
- *          三个游戏只差一个 `gids`，后两条接口三个游戏共用、由 `act_id` 区分是哪个游戏。
- *          三个码全给出来（官方每场发三个）。
- *
- *          缓存十分钟：这几个码会随开播进度陆续放出（`code` 先是空串），缓存太久会让人在码
- *          已放出之后仍看到"还没有"。
+ * 注意事项：活动 ID 随版本变；先取官方动态里的直播间链接，再查本游戏导航。不要把其他活动的 ID 当成直播场次。
  */
 import type { HttpClient, Logger } from "@yunzai-ng/types"
 import type { GameKey } from "../core/region.js"
 
-/** 社区首页，用来反查当期前瞻活动的 id */
+/** 三游戏的米游社官方发布账号，不是玩家的游戏 UID */
+const OFFICIAL_UID: Readonly<Record<GameKey, string>> = { gs: "75276539", sr: "80823548", zzz: "152039148" }
+
+/** 社区首页，官方动态没有可用场次时查询 */
 const HUB_HOST = "https://bbs-api.miyoushe.com/apihub/api/home/new"
 
 /** 直播场次信息 */
@@ -28,9 +21,6 @@ const CODE_URL = "https://api-takumi-static.mihoyo.com/event/miyolive/refreshCod
 
 /** 各游戏在社区里的版块号 */
 const GIDS: Readonly<Record<GameKey, number>> = { gs: 2, sr: 6, zzz: 8 }
-
-/** 认作"这是前瞻直播那一项"的字样，先专后泛 */
-const LIVE_WORDS = ["前瞻直播", "兑换码", "前瞻", "直播"] as const
 
 /** 缓存有效期 */
 const TTL_MS = 10 * 60 * 1000
@@ -59,6 +49,8 @@ interface LiveRaw {
   code_ver?: string
   /** 标题，形如「3.4版本前瞻特别直播」 */
   title?: string
+  /** 距开播剩余秒数 */
+  remain?: number
   /** 是否已结束 */
   is_end?: boolean
   /** 开播时刻，形如 `2026-09-12 19:00:00`（东八区） */
@@ -136,7 +128,8 @@ export class LiveCodeService {
     try {
       const res = await this.#http.request<Envelope<T>>(url, {
         method: "GET",
-        headers: { "x-rpc-act_id": actId, "User-Agent": "okhttp/4.8.0" }
+        responseType: "json",
+        headers: actId ? { "x-rpc-act_id": actId } : {}
       })
       if (res.status !== 200) {
         this.#logger.warn(`[米游社][前瞻兑换码] HTTP ${res.status}`)
@@ -150,23 +143,35 @@ export class LiveCodeService {
   }
 
   /**
-   * 反查当期前瞻活动的 id
-   *
-   * 见文件头：官方没有直接给这一项的接口，只能从社区首页的导航栏里认。
+   * 从本游戏官方动态中找最近发布的直播间。
    * @param game 游戏
-   * @returns 活动 id；找不到时空串
+   * @returns 直播活动 ID；没有链接时为空串
    */
-  async #actId(game: GameKey): Promise<string> {
-    const url = `${HUB_HOST}?gids=${GIDS[game]}&parts=1%2C3%2C4&device=OnePlus%20IN2025&cpu=placeholder&version=3`
-    const res = await this.#call<{ navigator?: HubNav[] }>(url)
+  async #postActId(game: GameKey): Promise<string> {
+    const url = `https://bbs-api.mihoyo.com/painter/api/user_instant/list?offset=0&size=20&uid=${OFFICIAL_UID[game]}`
+    const res = await this.#call<{ list?: { post?: { post?: { structured_content?: string } } }[] }>(url)
     if (res?.retcode !== 0) return ""
+    for (const item of res.data?.list ?? []) {
+      const text = item?.post?.post?.structured_content
+      if (typeof text !== "string") continue
+      const id = /"link"\s*:\s*"https:\/\/webstatic\.mihoyo\.com\/bbs\/event\/live\/index\.html\?act_id=([a-zA-Z0-9_-]+)/.exec(text)?.[1]
+      if (id) return id
+    }
+    return ""
+  }
 
+  /**
+   * 从社区首页的前瞻入口取场次。
+   * @param game 游戏
+   * @returns 活动 ID；没有入口时为空串
+   */
+  async #navActId(game: GameKey): Promise<string> {
+    const res = await this.#call<{ navigator?: HubNav[] }>(`${HUB_HOST}?gids=${GIDS[game]}&parts=1%2C3%2C4`)
+    if (res?.retcode !== 0) return ""
     for (const nav of res.data?.navigator ?? []) {
-      const name = nav?.name ?? ""
-      if (!name || !LIVE_WORDS.some(word => name.includes(word))) continue
-      // 地址形如 `…?act_id=xxx&…`，末尾那个 `&` 即取值的右边界
-      const got = /act_id=(.*?)&/.exec(nav.app_path ?? "")
-      if (got?.[1]) return got[1]
+      if (!/前瞻|特别节目/.test(nav?.name ?? "")) continue
+      const id = /[?&]act_id=([a-zA-Z0-9_-]+)(?:[&#]|$)/.exec(nav.app_path ?? "")?.[1]
+      if (id) return id
     }
     return ""
   }
@@ -220,11 +225,18 @@ export class LiveCodeService {
    * @returns 结果
    */
   async #fetch(game: GameKey): Promise<LiveCodeResult> {
-    const actId = await this.#actId(game)
+    let actId = await this.#postActId(game)
+    let live = actId ? await this.#live(actId) : undefined
+    if (!live) {
+      const backup = await this.#navActId(game)
+      if (backup && backup !== actId) {
+        actId = backup
+        live = await this.#live(actId)
+      }
+    }
     if (!actId) return { ok: false, message: "眼下没有正在进行的前瞻直播活动" }
-
-    const live = await this.#live(actId)
-    if (!live?.code_ver) return { ok: false, message: "取不到前瞻直播的场次信息，请稍后重试" }
+    if ((live?.remain ?? 0) > 0) return { ok: false, message: `${live?.title || "本场直播"}尚未开播，暂无兑换码` }
+    if (!live?.code_ver) return { ok: false, message: "眼下没有可用的前瞻直播场次，请在前瞻期间重试" }
 
     const codes = await this.#codes(live.code_ver, actId)
     if (!codes || codes.length === 0) return { ok: false, message: "这场直播还没有放出兑换码" }

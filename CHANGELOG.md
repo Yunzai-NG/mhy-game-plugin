@@ -6,7 +6,16 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+
+### 新增
+
+- 原神 `#全部记录`、星铁 `*全部记录`、绝区零 `%全部记录`：一张图汇总当前 UID 的各池出金、平均抽数和垫抽。每次出金按本池保底比例用绿、蓝、橙、红四档底色区分。
+
 ### 修复
+
+- 星铁抽卡帮助改为指引私聊贴跃迁记录链接或导入 UIGF / SRGF，不再提示通过扫码登录自动取链接。
+- `#前瞻兑换码` 优先从游戏官方动态找直播间，社区导航缺少入口时也能取码；未开播时给出提示。
 
 - 装元数据之前发 `#更新面板`，现在只提示先装元数据，不再照样取数落库、占掉冷却。此前会落下一份没有武器名与天赋映射的残缺面板：装完元数据后看面板报 `Cannot read properties of undefined (reading 'atkBase')`、整张图退回文字，立刻再更新又被「请 N 秒后再试」挡住；绝区零那一路还会误报「请把角色放进展柜」。
 - 角色装备的武器在元数据里查不到时（新武器、元数据还没跟上），`#X面板` 不再整张图退回文字；武器那一格留空，其余照常出图。
@@ -45,5 +54,6 @@
 - 主动写入、后台请求或引用第三方来源的功能一律缺省关闭，见文档站「缺省关闭的功能」。
 - 日志里不出现 Cookie、stoken、authkey 与设备指纹；回复里的米游社账号一律打码。
 
-[Unreleased]: https://github.com/Yunzai-NG/mhy-game-plugin/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Yunzai-NG/mhy-game-plugin/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Yunzai-NG/mhy-game-plugin/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Yunzai-NG/mhy-game-plugin/releases/tag/v1.0.0

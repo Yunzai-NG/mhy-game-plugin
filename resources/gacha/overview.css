@@ -1,0 +1,107 @@
+.go-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.go-pool {
+  background: var(--p-card);
+  border: 1px solid var(--p-line);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.go-pool:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.go-pool header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.go-pool h3 {
+  font: 17px var(--p-disp);
+}
+
+.go-pool header b {
+  font-size: 14px;
+}
+
+.go-dates,
+.go-pool p {
+  font-size: 11px;
+  color: var(--p-mute);
+}
+
+.go-stats {
+  display: flex;
+  margin: 8px 0 10px;
+  padding: 6px 0;
+  border-block: 1px solid var(--p-line);
+}
+
+.go-stats div {
+  display: grid;
+  flex: 1;
+  text-align: center;
+}
+
+.go-stats b {
+  font: 19px var(--p-num);
+}
+
+.go-stats span,
+.go-hit span {
+  font-size: 10px;
+}
+
+.go-hits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 48px);
+  gap: 6px;
+}
+
+.go-hit {
+  position: relative;
+  display: grid;
+  text-align: center;
+  align-content: start;
+}
+
+.go-hit img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  padding: 2px;
+  border-radius: 5px 5px 0 0;
+}
+
+.go-hit small,
+.go-hit strong {
+  background: var(--p-ink);
+  color: var(--p-bg);
+}
+
+.go-hit strong {
+  border-radius: 0 0 4px 4px;
+  font-size: 12px;
+}
+
+.go-hit small {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-radius: 3px;
+  padding: 0 3px;
+  font-size: 9px;
+}
+
+.go-hit span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
