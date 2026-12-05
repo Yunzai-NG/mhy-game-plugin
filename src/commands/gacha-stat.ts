@@ -262,7 +262,7 @@ export async function gachaOverview(s: Session, deps: MhyDeps): Promise<void> {
   const p = SHORT_PREFIX[game]
   const pools = uid ? await deps.gacha.pools(s.user, game, uid) : []
   if (!uid || !pools.some(pool => pool.records.length)) {
-    await s.text(`当前账号没有本地抽卡记录，请先发送「${p}更新抽卡记录」同步，或私聊「${p}抽卡导入」`)
+    await s.text(game === "sr" ? "当前账号没有本地跃迁记录，请私聊发送「*抽卡链接」或「*抽卡导入」" : `当前账号没有本地抽卡记录，请先发送「${p}更新抽卡记录」同步，或私聊「${p}抽卡导入」`)
     return
   }
   const data = gachaOverviewData(pools, { game, uid, meta: deps.meta?.loader, pool: deps.pool })

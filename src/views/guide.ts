@@ -102,8 +102,8 @@ export function buildGachaGuide(game: GameKey = "gs"): GuideView {
       name: "先把记录取下来",
       intro: "本地一条记录都没有时什么都看不了",
       steps: [
-        { title: "扫码登录过就直接更新", desc: "凭 stoken 自助换取链接，群里也能用", cmd: `${p}更新抽卡记录` },
-        { title: "否则私聊贴链接", desc: `游戏里打开「${record}」，复制链接整条发来`, cmd: `${p}抽卡链接` },
+        ...(game === "sr" ? [] : [ { title: "扫码登录过就直接更新", desc: "凭 stoken 自助换取链接，群里也能用", cmd: `${p}更新抽卡记录` } ]),
+        { title: "私聊贴抽卡链接", desc: `游戏里打开「${record}」，复制链接整条发来`, cmd: `${p}抽卡链接` },
         { title: "不想再更新了", desc: "只删链接凭据，记录保留", cmd: `${p}删除抽卡链接` }
       ]
     },

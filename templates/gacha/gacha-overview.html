@@ -24,5 +24,5 @@
   </section>
   {{/each}}
 </div>
-<% include(_tpl_path + '/skin/foot.html', [{tips: ['出金按从新到旧排列', '第一发从本地记录起算'], note: _hash + '更新抽卡记录 同步最新记录'}]) %>
+<% include(_tpl_path + '/skin/foot.html', [{tips: ['出金按从新到旧排列', '第一发从本地记录起算'], note: _hash + (game === 'sr' ? '抽卡导入 导入跃迁记录' : '更新抽卡记录 同步最新记录')}]) %>
 {{/block}}
