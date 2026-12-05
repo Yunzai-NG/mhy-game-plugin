@@ -8,6 +8,7 @@
  *
  *          卡池版本表三个游戏都随元数据走（`meta-<游戏>/info/pool.js`），装了才有。
  */
+import { SHORT_PREFIX } from "../core/region.js"
 import type { GameKey } from "../core/region.js"
 import type { Session } from "../core/session.js"
 import type { MetaLoader } from "../meta/loader.js"
@@ -16,7 +17,7 @@ import type { GachaRecord } from "../store/gacha.js"
 import type { BannerKind } from "../views/banner.js"
 import { bannerAllData, bannerSingleData, bannerSingleText, bannerText } from "../views/banner.js"
 import type { GachaStatContext } from "../views/gacha-stat.js"
-import { gachaDetailData, gachaDetailText, gachaStatData, gachaStatText, normalizeStar } from "../views/gacha-stat.js"
+import { gachaDetailData, gachaDetailText, gachaOverviewData, gachaStatData, gachaStatText, normalizeStar } from "../views/gacha-stat.js"
 import { charImgs } from "../views/panel.js"
 import type { MhyDeps } from "./deps.js"
 
@@ -248,4 +249,26 @@ export async function bannerStat(s: Session, deps: MhyDeps): Promise<void> {
  */
 export function gameLabel(game: GameKey): string {
   return game === "sr" ? "星穹铁道" : game === "zzz" ? "绝区零" : "原神"
+}
+
+/**
+ * 展示发起者当前 UID 在本游戏的全部已存卡池。
+ * @param s 会话
+ * @param deps 命令依赖
+ */
+export async function gachaOverview(s: Session, deps: MhyDeps): Promise<void> {
+  const game = s.game
+  const uid = await deps.users.uid(s.user, game)
+  const p = SHORT_PREFIX[game]
+  const pools = uid ? await deps.gacha.pools(s.user, game, uid) : []
+  if (!uid || !pools.some(pool => pool.records.length)) {
+    await s.text(`当前账号没有本地抽卡记录，请先发送「${p}更新抽卡记录」同步，或私聊「${p}抽卡导入」`)
+    return
+  }
+  const data = gachaOverviewData(pools, { game, uid, meta: deps.meta?.loader, pool: deps.pool })
+  if (await s.image("gacha/gacha-overview", data)) return
+  await s.text([
+    `${gameLabel(game)} UID ${uid} · 全部记录（共 ${data.total} 抽）`,
+    ...data.sections.map(it => `${it.name}：${it.total} 抽，出金 ${it.hits.length} 次，已垫 ${it.pending} 抽`)
+  ].join("\n"))
 }

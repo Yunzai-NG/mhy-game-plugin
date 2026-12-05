@@ -20,7 +20,7 @@ import type { GachaRecord } from "../store/gacha.js"
 import { GachaStore } from "../store/gacha.js"
 import { UserStore } from "../store/user.js"
 import type { MhyDeps } from "./deps.js"
-import { bannerStat, gachaDetail, gachaStat, pickPool } from "./gacha-stat.js"
+import { bannerStat, gachaDetail, gachaOverview, gachaStat, pickPool } from "./gacha-stat.js"
 
 /** 固定的"现在"：2026-08-22 */
 const NOW = new Date(2026, 7, 22, 12, 0, 0).getTime()
@@ -370,5 +370,42 @@ describe("bannerStat", () => {
     const s = makeSession({ game: "zzz", rest: "雅" })
     await bannerStat(s, deps)
     expect(s.said.join("\n")).toContain("雅")
+  })
+})
+
+describe("全部记录", () => {
+  it.each([
+    [ "gs", "301", "200", "角色活动祈愿", "常驻祈愿", 5 ],
+    [ "sr", "11", "2", "角色活动跃迁", "始发跃迁", 5 ],
+    [ "zzz", "2", "5", "独家频段", "邦布频段", 4 ]
+  ] as const)("%s 从本地记录分别计算各池垫抽与出金顺序", async(game, pool, other, name, otherName, rank) => {
+    const uid = "100000001"
+    await users.addUid("qq:1", game, uid)
+    await gacha.importRecords("qq:1", game, uid, [ rec(1, { pool }), rec(2, { pool, rank, name: "甲" }), rec(3, { pool, rank, name: "乙" }), rec(4, { pool }), rec(5, { pool: other }) ])
+    const s = makeSession({ game })
+    s.image = async(tpl, data) => {
+      expect(tpl).toBe("gacha/gacha-overview")
+      expect(data).toMatchObject({
+        game,
+        uid,
+        total: 5,
+        gold: 2,
+        sections: [
+          { name, pending: 1, average: "1.5", hits: [ { name: "乙", pulls: 1 }, { name: "甲", pulls: 2 } ] },
+          { name: otherName, pending: 1, average: "—", hits: [] }
+        ]
+      })
+      return false
+    }
+    await gachaOverview(s, deps)
+    expect(s.last()).toContain(`${otherName}：1 抽，出金 0 次，已垫 1 抽`)
+  })
+
+  it("同 UID 他人的记录和自己非当前 UID 的记录都不展示", async() => {
+    await gacha.importRecords("qq:2", "gs", "100000001", [ rec(1) ])
+    await gacha.importRecords("qq:1", "gs", "100000002", [ rec(2) ])
+    const s = makeSession()
+    await gachaOverview(s, deps)
+    expect(s.last()).toContain("没有本地抽卡记录")
   })
 })

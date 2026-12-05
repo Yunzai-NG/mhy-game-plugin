@@ -49,7 +49,7 @@ import { bindCk, ckCode, ckHelp, ckPool, ckStatus, deleteCk } from "./ck.js"
 import type { MhyDeps } from "./deps.js"
 import { bindDevice, deviceInfo, unbindDevice } from "./device.js"
 import { dropGachaLink, gachaLink, gachaUpdate } from "./gacha.js"
-import { bannerStat, gachaDetail, gachaStat } from "./gacha-stat.js"
+import { bannerStat, gachaDetail, gachaOverview, gachaStat } from "./gacha-stat.js"
 import { exportGacha, importGacha } from "./uigf.js"
 import { ledger } from "./ledger.js"
 import { metaStatus, updateMeta } from "./meta.js"
@@ -475,7 +475,14 @@ export const MHY_COMMANDS: readonly MhyCommandSpec[] = [
     opts: { cooldown: QUERY_CD, priority: 50 }
   },
   {
-    // 与上一条同一处理函数，但受 `enableGachaStat` 管，故分成两条登记
+    words: [ "全部记录", "全部抽卡记录" ],
+    desc: "一张图分池查看当前账号的全部抽卡记录",
+    group: "抽卡",
+    handler: gachaOverview,
+    opts: { cooldown: QUERY_CD }
+  },
+  {
+    // 与单池记录同一处理函数，但受 `enableGachaStat` 管，故分成两条登记
     words: ["抽卡分析", "角色池分析", "常驻池分析", "集录池分析", "光锥池分析", "音擎池分析"],
     desc: "出金时间轴（同 #抽卡记录，但归入「分析与统计」开关）：可指定卡池如「#抽卡分析武器」「%抽卡分析音擎」",
     group: "抽卡",

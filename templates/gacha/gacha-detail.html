@@ -56,7 +56,7 @@
         {{if ds.tag}}<em class="gr-tag t-{{ds.tag === 'UP' ? 'up' : 'wai'}}">{{ds.tag === 'UP' ? 'UP' : '歪·常驻'}}</em>{{/if}}
         <span class="dt">{{ds.date}}</span>
       </div>
-      <div class="gr-bar {{count <= mp * 0.4 ? 'g1' : (count < mp * 0.6 ? 'g2' : (count < mp * 0.8 ? 'g3' : 'g4'))}}">
+      <div class="gr-bar {{ds.grade}}">
         <i style="width:{{(count / mp * 100) > 100 ? 100 : count / mp * 100}}%"></i>
         <s style="left:{{softPity / mp * 100}}%"></s>
         <b>{{count}}<small>抽</small></b>

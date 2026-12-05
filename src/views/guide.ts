@@ -111,6 +111,7 @@ export function buildGachaGuide(game: GameKey = "gs"): GuideView {
       name: "看图",
       intro: "读本地那份，不发请求",
       steps: [
+        { title: "全部卡池总览", desc: "分池看每次出金用了几抽，以及各池当前垫抽", cmd: `${p}全部记录` },
         { title: "出金时间轴", desc: `每一发用了多少抽、歪没歪；「${p}${pool}记录」只看${pool}池`, cmd: `${p}抽卡记录` },
         { title: "同一张图的另一个开关", desc: "主人关了「抽卡分析与统计」时这条也关", cmd: `${p}抽卡分析` },
         { title: "按版本统计", desc: "每期抽了多少、出了哪些 UP", cmd: `${p}抽卡统计` },

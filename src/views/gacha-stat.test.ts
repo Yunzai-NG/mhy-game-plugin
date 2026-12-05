@@ -12,7 +12,7 @@ import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { PoolTable } from "../meta/pool.js"
 import type { GachaRecord } from "../store/gacha.js"
-import { gachaDetailData, gachaDetailText, gachaStatData, gachaStatText } from "./gacha-stat.js"
+import { gachaDetailData, gachaDetailText, gachaOverviewData, gachaStatData, gachaStatText } from "./gacha-stat.js"
 
 /** 固定的"现在"：2026-08-22 13:20 */
 const NOW = new Date(2026, 7, 22, 13, 20, 0).getTime()
@@ -341,4 +341,15 @@ describe("文字回退", () => {
     expect(() => gachaDetailText({})).not.toThrow()
     expect(() => gachaStatText({})).not.toThrow()
   })
+})
+
+it("同一物品每次按本池保底独立分色，四成含边界、六成与八成进下一档", () => {
+  const counts = [ 32, 33, 47, 48, 63, 64 ]
+  const records: GachaRecord[] = []
+  for (const count of counts) {
+    for (let n = 1; n <= count; n++) records.push(rec(records.length + 1, { rank: n === count ? 5 : 3 }))
+  }
+  const spec = { key: "302", name: "武器活动祈愿", types: [ "302" ], limit: 80 }
+  const view = gachaOverviewData([ { spec, records: records.reverse() } ], ctx())
+  expect(view.sections[0]?.hits.map(hit => hit.grade)).toEqual([ "g4", "g3", "g3", "g2", "g2", "g1" ])
 })
