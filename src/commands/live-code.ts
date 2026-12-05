@@ -12,12 +12,6 @@ import type { Session } from "../core/session.js"
 import type { MhyDeps } from "./deps.js"
 
 
-/** 各游戏的兑换页 —— 一律给原神那页时，星铁与绝区零的码拿去也兑不了 */
-const REDEEM: Readonly<Record<string, string>> = {
-  gs: "https://genshin.hoyoverse.com/gift",
-  sr: "https://hsr.hoyoverse.com/gift",
-  zzz: "https://zenless.hoyoverse.com/redemption"
-}
 /**
  * `#前瞻兑换码`
  * @param s 会话
@@ -42,7 +36,7 @@ export async function liveCode(s: Session, deps: MhyDeps): Promise<void> {
   for (const one of res.codes) {
     lines.push(one.code ? `${one.items}\n${one.code}` : `${one.items}\n（还没放出）`)
   }
-  lines.push(`兑换地址：${REDEEM[s.game] ?? REDEEM.gs}`)
+  lines.push("请在国服游戏内的兑换码入口使用，以游戏内兑换结果为准。")
 
   await s.text(lines.join("\n"))
 }

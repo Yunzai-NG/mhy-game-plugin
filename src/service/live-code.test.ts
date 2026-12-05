@@ -2,10 +2,7 @@
  * 模块职责：前瞻直播兑换码服务的测试
  * 依赖方向：测试文件，依赖 service/live-code 与一个假的 HTTP 客户端
  * 生命周期：无状态
- * 注意事项：钉住五条：三个码全给出来、**`act_id` 从社区导航栏反查**（写死一个即永远返回上个
- *          版本的失效码）、标题里的 HTML 标记要剥掉、**开播时刻按东八区解析**（按本机时区解析
- *          会在别的时区把"已开播"判成"还没开播"），以及失败也缓存（没有直播的日子里那是常态，
- *          不缓存等于每次都白发三个请求）。
+ * 注意事项：官方动态优先、导航兜底；开播时刻按东八区判断，未放出的码不能丢。
  */
 import type { HttpClient, Logger } from "@yunzai-ng/types"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -16,9 +13,12 @@ const NOW = new Date("2026-09-08 12:00:00 GMT+0800").getTime()
 
 /** 这一轮发出去的请求，只记接口名 */
 let sent: string[] = []
+let requests: { url: string; act?: string }[] = []
 
 /** 各接口分别回什么 */
 interface Answers {
+  /** 官方账号动态 */
+  posts?: Record<string, unknown>
   /** 社区首页 */
   hub?: Record<string, unknown>
   /** 直播场次 */
@@ -73,11 +73,12 @@ const LOGGER = {
  */
 function make(answers: Answers = {}, now = NOW): LiveCodeService {
   const http = {
-    request: async (url: string): Promise<{ status: number; data: unknown }> => {
-      const name = url.includes("apihub") ? "hub" : url.includes("refreshCode") ? "code" : "index"
+    request: async (url: string, opts: { headers: Record<string, string> }): Promise<{ status: number; data: unknown }> => {
+      requests.push({ url, act: opts.headers["x-rpc-act_id"] })
+      const name = url.includes("user_instant") ? "posts" : url.includes("apihub") ? "hub" : url.includes("refreshCode") ? "code" : "index"
       sent.push(name)
       const body =
-        name === "hub" ? (answers.hub ?? HUB) : name === "index" ? (answers.index ?? INDEX) : (answers.code ?? CODE)
+        name === "posts" ? (answers.posts ?? {}) : name === "hub" ? (answers.hub ?? HUB) : name === "index" ? (answers.index ?? INDEX) : (answers.code ?? CODE)
       return { status: 200, data: body }
     }
   } as unknown as HttpClient
@@ -86,6 +87,7 @@ function make(answers: Answers = {}, now = NOW): LiveCodeService {
 
 beforeEach(() => {
   sent = []
+  requests = []
 })
 
 describe("取兑换码", () => {
@@ -106,10 +108,10 @@ describe("取兑换码", () => {
     expect(got.codes[0]?.items).toBe("菲林×100")
   })
 
-  it("三条接口按次序各打一次：反查 act_id → 场次 → 兑换码", async () => {
+  it("动态不可用时查导航，再取场次和兑换码", async () => {
     await make().codes("gs")
 
-    expect(sent).toEqual(["hub", "index", "code"])
+    expect(sent).toEqual(["posts", "hub", "index", "code"])
   })
 
   it("标题去掉「特别直播」四个字，剩下的才是版本", async () => {
@@ -122,12 +124,27 @@ describe("取兑换码", () => {
 })
 
 describe("act_id 反查", () => {
+  it.each([ [ "gs", "75276539" ], [ "sr", "80823548" ], [ "zzz", "152039148" ] ] as const)("%s 用本游戏官方动态的活动 ID，不查导航", async(game, uid) => {
+    const content = String.raw`[{"attributes":{"link":"https://webstatic.mihoyo.com/bbs/event/live/index.html?act_id=ea123\u0026game_biz=test"}}]`
+    const posts = { retcode: 0, data: { list: [ {}, { post: { post: { structured_content: content } } } ] } }
+    expect((await make({ posts }).codes(game)).ok).toBe(true)
+    expect(sent).toEqual([ "posts", "index", "code" ])
+    expect(new URL(requests[0]?.url ?? "").searchParams.get("uid")).toBe(uid)
+    expect(requests.map(r => r.act)).toEqual([ undefined, "ea123", "ea123" ])
+  })
+
+  it("导航也认特别节目且活动 ID 可以在链接末尾", async() => {
+    const hub = { retcode: 0, data: { navigator: [ { name: "版本特别节目", app_path: "https://example.invalid/?act_id=last123" } ] } }
+    expect((await make({ hub }).codes("sr")).ok).toBe(true)
+    expect(requests.at(-1)?.act).toBe("last123")
+  })
+
   it("导航栏里没有前瞻那一项时只回一句，不再打后两条接口", async () => {
     const service = make({ hub: { retcode: 0, data: { navigator: [{ name: "官方公告", app_path: "x?post_id=1&" }] } } })
     const got = await service.codes("zzz")
 
     expect(got.ok).toBe(false)
-    expect(sent).toEqual(["hub"])
+    expect(sent).toEqual(["posts", "hub"])
   })
 
   it("社区首页本身失败时也不往下走", async () => {
@@ -135,11 +152,17 @@ describe("act_id 反查", () => {
     const got = await service.codes("zzz")
 
     expect(got.ok).toBe(false)
-    expect(sent).toEqual(["hub"])
+    expect(sent).toEqual(["posts", "hub"])
   })
 })
 
 describe("开播时刻", () => {
+  it("官方仍在倒计时时不请求兑换码", async () => {
+    const index = { retcode: 0, data: { live: { remain: 100, title: "前瞻特别节目" } } }
+    expect(await make({ index }).codes("sr")).toMatchObject({ ok: false, message: expect.stringContaining("尚未开播") })
+    expect(sent).not.toContain("code")
+  })
+
   it("**还没开播时给出开播时刻** —— 按东八区解析，不看本机时区", async () => {
     // 现在是 09-08 10:00 东八区，开播在 11:00
     const service = make({}, new Date("2026-09-08 10:00:00 GMT+0800").getTime())
@@ -176,7 +199,7 @@ describe("缓存", () => {
     await service.codes("zzz")
     await service.codes("zzz")
 
-    expect(sent).toEqual(["hub", "index", "code"])
+    expect(sent).toEqual(["posts", "hub", "index", "code"])
   })
 
   it("**失败也缓存** —— 没有直播的日子里那是常态，不缓存等于每次都白发请求", async () => {
@@ -184,7 +207,7 @@ describe("缓存", () => {
     await service.codes("zzz")
     await service.codes("zzz")
 
-    expect(sent).toEqual(["hub"])
+    expect(sent).toEqual(["posts", "hub"])
   })
 
   it("按游戏各缓存一份 —— 三个游戏的直播是三回事", async () => {
@@ -192,7 +215,7 @@ describe("缓存", () => {
     await service.codes("gs")
     await service.codes("zzz")
 
-    expect(sent).toEqual(["hub", "index", "code", "hub", "index", "code"])
+    expect(sent).toEqual(["posts", "hub", "index", "code", "posts", "hub", "index", "code"])
   })
 })
 
